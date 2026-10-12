@@ -22,15 +22,23 @@ Requires Python 3 and NumPy.
 
 ## Model
 
-`run.py` currently trains a baseline:
+`run.py` trains the following model:
 
-- features never observed in the training set and constant features are dropped;
-- missing values are replaced by the training mean of the feature;
-- features are standardized with the training mean and standard deviation, and
-  a bias column is added;
+- features are kept however often they are missing, since a missing answer
+  often means the question was skipped, which is informative; features never
+  observed in the training set are dropped;
+- features with at most 10 distinct values are treated as categorical and
+  one-hot encoded (a missing value gives all zeros);
+- the other features are imputed with their training mean, and a missing
+  indicator is added for each of them that has missing values;
+- constant features are dropped, features are standardized with the training
+  mean and standard deviation, and a bias column is added;
 - regularized logistic regression is trained by gradient descent
-  (`lambda = 1e-4`, `gamma = 0.1`, 200 iterations, zero initialization);
-- a sample is predicted positive when its predicted probability exceeds 0.5.
+  (`lambda = 1e-5`, `gamma = 0.5`, 1000 iterations, zero initialization);
+- since only about 9% of the samples are positive, a threshold of 0.5 gives a
+  poor F1 score. The threshold that maximizes F1 is chosen on a 20% validation
+  split, then the model is retrained on the whole training set and a test sample
+  is predicted positive when its predicted probability exceeds that threshold.
 
 ## Tests
 
