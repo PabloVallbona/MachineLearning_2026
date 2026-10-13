@@ -14,6 +14,7 @@ OUTPUT_PATH = "submission.csv"
 SEED = 0
 
 MAX_CATEGORIES = 10
+MAX_MISSING = 0.9
 VALIDATION_RATIO = 0.2
 
 LAMBDA = 1e-5
@@ -21,31 +22,43 @@ MAX_ITERS = 1000
 GAMMA = 0.5
 
 
-def preprocess(x_train, x_test):
+def preprocess(
+    x_train, x_test, drop_incomplete=False, one_hot=True, missing_indicators=True
+):
     """Encode, impute, standardize and add a bias column, using training statistics only.
 
     Features with at most MAX_CATEGORIES distinct values are treated as
     categorical and one-hot encoded (a missing value gives all zeros). The other
     features are imputed with their training mean, and a missing indicator is
-    added for each of them that has missing values.
+    added for each of them that has missing values. The options switch steps
+    on or off for the ablation study; the defaults give the model of run.py.
 
     Args:
         x_train: numpy array of shape (N, D), may contain NaNs
         x_test: numpy array of shape (M, D), may contain NaNs
+        drop_incomplete: bool, drop the features missing in at least
+            MAX_MISSING of the training samples
+        one_hot: bool, one-hot encode the categorical features; if False, they
+            are treated like the other features
+        missing_indicators: bool, add the missing indicators
 
     Returns:
         tx_train: numpy array of shape (N, D' + 1)
         tx_test: numpy array of shape (M, D' + 1)
     """
-    # features are kept however often they are missing: in the survey a missing
-    # answer often means the question was skipped, which is informative
+    # by default features are kept however often they are missing: in the survey
+    # a missing answer often means the question was skipped, which is informative
+    if drop_incomplete:
+        keep = np.isnan(x_train).mean(axis=0) < MAX_MISSING
+        x_train, x_test = x_train[:, keep], x_test[:, keep]
+
     columns_train, columns_test = [], []
     for col_train, col_test in zip(x_train.T, x_test.T):
         missing_train, missing_test = np.isnan(col_train), np.isnan(col_test)
         values = np.unique(col_train[~missing_train])
         if len(values) <= 1:
             continue
-        if len(values) <= MAX_CATEGORIES:
+        if one_hot and len(values) <= MAX_CATEGORIES:
             for value in values:
                 columns_train.append(col_train == value)
                 columns_test.append(col_test == value)
@@ -53,7 +66,7 @@ def preprocess(x_train, x_test):
             mean = col_train[~missing_train].mean()
             columns_train.append(np.where(missing_train, mean, col_train))
             columns_test.append(np.where(missing_test, mean, col_test))
-            if missing_train.any():
+            if missing_indicators and missing_train.any():
                 columns_train.append(missing_train)
                 columns_test.append(missing_test)
     x_train = np.column_stack(columns_train).astype(float)
@@ -70,18 +83,19 @@ def preprocess(x_train, x_test):
     return tx_train, tx_test
 
 
-def train(x_train, y_train, x_test):
+def train(x_train, y_train, x_test, **options):
     """Preprocess the data and train regularized logistic regression.
 
     Args:
         x_train: numpy array of shape (N, D), may contain NaNs
         y_train: numpy array of shape (N,), labels in {0, 1}
         x_test: numpy array of shape (M, D), may contain NaNs
+        **options: keyword arguments passed to preprocess
 
     Returns:
         numpy array of shape (M,), the predicted probabilities for x_test.
     """
-    tx_train, tx_test = preprocess(x_train, x_test)
+    tx_train, tx_test = preprocess(x_train, x_test, **options)
     initial_w = np.zeros(tx_train.shape[1])
     w, loss = reg_logistic_regression(
         y_train, tx_train, LAMBDA, initial_w, MAX_ITERS, GAMMA

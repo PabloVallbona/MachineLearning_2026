@@ -10,6 +10,8 @@ using NumPy only.
   `logistic_regression`, `reg_logistic_regression`). Each returns `(w, loss)`.
 - `run.py` — trains the model and writes the predictions for the test set.
 - `helpers.py` — data loading and submission helpers provided by the course.
+- `ablation.py` — ablation study of the pipeline of `run.py` with 5-fold
+  cross-validation; the results are in `experiments.md`.
 
 ## Running
 
