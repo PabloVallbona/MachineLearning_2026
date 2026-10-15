@@ -1,0 +1,227 @@
+\documentclass[10pt,conference,compsocconf]{IEEEtran}
+
+\usepackage{hyperref}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\hypersetup{hidelinks}
+
+% Limit: 2 pages of content, references may go on a third page.
+
+\begin{document}
+\title{Predicting Coronary Heart Disease from Lifestyle Survey Data\\with Regularized Logistic Regression}
+
+\author{
+  Pablo Vallbona, Hafidz Arsha Kabira, Elias Rafoul\\
+  \textit{CS-433 Machine Learning, EPFL, Switzerland}
+}
+
+\maketitle
+
+\begin{abstract}
+  We predict whether a person suffers from coronary heart disease from their
+  answers to a large U.S.\ health survey. The task is difficult because only
+  8.8\% of the respondents are positive and almost half of the answers are
+  missing. Using only NumPy, we build a regularized logistic regression on top
+  of a preprocessing pipeline that treats missing answers as information and
+  one-hot encodes categorical answers, and we tune the decision threshold to
+  maximize the F1 score. Our final model reaches an F1 score of 0.438 in
+  5-fold cross-validation and 0.448 on the competition test set. An ablation
+  study shows that tuning the decision threshold and one-hot encoding the
+  categorical answers account for almost all of this result.
+\end{abstract}
+
+\section{Introduction}
+Cardiovascular diseases are among the leading causes of death worldwide, and
+detecting people at risk early is a key step towards prevention. In this
+project, we predict whether a respondent of the Behavioral Risk Factor
+Surveillance System (BRFSS) survey has been diagnosed with coronary heart
+disease (MICHD), based on their answers about lifestyle and health.
+
+This binary classification task raises three practical difficulties: the
+positive class is rare, a large share of the answers is missing, and the raw
+features mix categorical answers, numerical values and special survey codes.
+Our contributions are the following:
+\begin{itemize}
+  \item NumPy implementations of six classical methods (linear regression by
+    gradient descent, SGD and normal equations, ridge regression, and plain
+    and regularized logistic regression);
+  \item a preprocessing pipeline that keeps the information carried by
+    missing answers and encodes categorical features;
+  \item a decision threshold tuned for the F1 score, and an ablation study
+    measuring the contribution of each step.
+\end{itemize}
+
+\section{Data}
+The data come from the 2015 Behavioral Risk Factor Surveillance System
+(BRFSS)~\cite{brfss2015}, a telephone survey of U.S.\ adults on health
+behaviours and chronic conditions. The training set contains 328{,}135
+respondents described by 321 features, and the test set 109{,}379
+respondents. The label indicates whether the respondent has been diagnosed
+with coronary heart disease or myocardial infarction (MICHD). The classes are
+strongly imbalanced: only 8.8\% of the training samples are positive, so a
+classifier predicting ``healthy'' for everyone reaches 91\% accuracy while
+being useless. We therefore evaluate our models with the F1 score.
+
+\textbf{Missing values.} 44.8\% of all entries are missing, and no respondent
+answered every question. The missing rate is very uneven across features:
+82 features are always observed, whereas 99 are missing for more than 90\%
+of the respondents. Most of these gaps are structural: follow-up questions
+are only asked when a previous answer makes them relevant (e.g.\ the number
+of drinks is only asked to people who drink). A missing value thus carries
+information about the respondent, which motivates keeping these features
+rather than discarding them.
+
+\textbf{Feature types.} Most features are answers to multiple-choice
+questions: 213 features take at most 10 distinct values, which we treat as
+categorical. The remaining 102 features are numerical (e.g.\ weight, number
+of days in poor health), and 6 features are constant. Many numerical
+features also use special codes for non-numerical answers: for instance, in
+\texttt{PHYSHLTH} (days of poor physical health in the last month), 88 means
+``none'' and 77 and 99 mean ``don't know'' and ``refused''. Read as numbers,
+these codes are far outside the valid range of the feature.
+
+\section{Models and Methods}
+
+\subsection{Baseline methods}
+Given an augmented feature matrix $\tilde{X} \in \mathbb{R}^{N \times D}$
+(with a bias column) and labels $y$, we implemented six methods. Linear
+regression minimizes the mean squared error
+$\mathcal{L}(w) = \frac{1}{2N}\|y - \tilde{X}w\|^2$, either by gradient
+descent (GD), by stochastic gradient descent with one sample per step (SGD),
+or exactly through the normal equations
+$\tilde{X}^\top \tilde{X} w = \tilde{X}^\top y$. Ridge regression adds the
+penalty $\lambda\|w\|^2$, which gives the closed form
+$(\tilde{X}^\top \tilde{X} + 2N\lambda I)\, w = \tilde{X}^\top y$.
+
+For classification, logistic regression models the probability of the
+positive class as $\sigma(\tilde{x}^\top w)$, where $\sigma$ is the sigmoid
+function, and minimizes the negative log-likelihood
+\begin{equation}
+  \mathcal{L}(w) = \frac{1}{N}\sum_{n=1}^{N}
+  \left[\log\left(1 + e^{\tilde{x}_n^\top w}\right) - y_n \tilde{x}_n^\top w\right],
+\end{equation}
+with labels mapped from $\{-1, 1\}$ to $\{0, 1\}$. Its regularized version
+adds $\lambda\|w\|^2$ to the loss, and both are trained by gradient descent.
+To avoid numerical overflow, the sigmoid and the loss are evaluated in a
+numerically stable form. Unlike linear regression, logistic regression
+outputs probabilities and uses a loss suited to binary labels; we
+therefore use regularized logistic regression for our final model.
+
+\subsection{Preprocessing pipeline}
+All statistics used for preprocessing (categories, means, standard
+deviations) are computed on the training data only, to avoid any leakage
+from the validation or test data.
+\begin{enumerate}
+  \item \textbf{Keeping incomplete features.} Following the analysis of
+    Section~II, we only drop features that are constant on the training set,
+    whatever their missing rate (our baseline drops the features missing for
+    more than 90\% of the respondents).
+  \item \textbf{One-hot encoding.} Each feature with at most 10 distinct
+    values is replaced by one binary column per observed value. A missing
+    answer gives a row of zeros, so the model can learn a separate effect for
+    skipped questions.
+  \item \textbf{Imputation with missing indicators.} Each remaining
+    numerical feature is imputed with its training mean, and a binary
+    indicator of missingness is added for each feature that has missing
+    values.
+  \item \textbf{Standardization.} All columns are standardized with the
+    training mean and standard deviation, and a bias column is added.
+\end{enumerate}
+This produces about 1{,}200 features, which remains small compared with the
+number of samples.
+
+\subsection{Training and threshold selection}
+The model is trained by gradient descent from a zero initialization, with
+$\lambda = 10^{-5}$, a step size $\gamma = 0.5$ and 1{,}000 iterations.
+These values were selected on a validation split with an earlier version of
+the preprocessing. The choice of $\lambda \in \{0, 10^{-5}, 10^{-4},
+10^{-3}\}$ changes the F1 score by less than 0.002, which is within noise:
+with about 260{,}000 training samples for 1{,}200 features, regularization
+has little effect. With $\gamma = 0.5$ the loss decreases steadily, and
+3{,}000 iterations improve the F1 score by only 0.0006, so the model has
+nearly converged. Raising the maximum number of categories from 10 to 30
+gains 0.001 for 30\% more columns, so we keep 10.
+
+Because positives are rare, the predicted probabilities rarely exceed 0.5,
+and the default threshold misses most positive respondents. We therefore
+hold out 20\% of the training set (random split with a fixed seed), train on
+the remaining 80\%, and select the threshold that maximizes the F1 score on
+the held-out part, among 200 candidates taken between the 50th and the 99th
+percentiles of the predicted probabilities. The model is then retrained on
+the whole training set and applied to the test set with this threshold.
+The ablation study of Section~IV is evaluated with 5-fold
+cross-validation, using the same folds and hyperparameters for every
+configuration; the threshold is always selected inside the training folds,
+never on the validation fold.
+
+\section{Results}
+Table~\ref{tab:ablation} reports the contribution of each step of the
+pipeline. Tuning the threshold is by far the most important step: with a
+threshold of 0.5, the model predicts very few positives, and its accuracy
+(0.913) is barely above the 0.912 obtained by always predicting ``healthy''.
+Lowering the threshold to about 0.19 raises the F1 score by 0.23 on every
+fold, at the cost of 5 points of accuracy, which is the expected trade-off
+on an imbalanced problem. One-hot encoding is the most useful preprocessing
+step (+0.024, on every fold): most features are answer codes (1 = yes,
+2 = no, 7 = don't know), which a linear model cannot use as numbers. In
+contrast, keeping the incomplete features (+0.002) and adding missing
+indicators (+0.0001) have effects smaller than the variation across folds.
+Replacing the special codes by missing values does not help either.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Ablation study: each row adds one step to the previous one.
+    Mean $\pm$ std over 5 folds.}
+  \label{tab:ablation}
+  \begin{tabular}{lcc}
+    \toprule
+    Model & F1 & Accuracy \\
+    \midrule
+    Baseline (threshold 0.5)      & $0.180 \pm 0.002$ & $0.913 \pm 0.001$ \\
+    + tuned threshold             & $0.412 \pm 0.002$ & $0.863 \pm 0.009$ \\
+    + keep incomplete features    & $0.414 \pm 0.002$ & $0.862 \pm 0.006$ \\
+    + one-hot encoding            & $0.438 \pm 0.005$ & $0.873 \pm 0.007$ \\
+    + missing indicators (final)  & $0.438 \pm 0.006$ & $0.872 \pm 0.006$ \\
+    \midrule
+    + special codes as missing    & $0.437 \pm 0.006$ & $0.873 \pm 0.008$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+On the competition platform, the final model obtains an F1 score of 0.448
+and an accuracy of 0.881 (submission \#335524), slightly above the
+cross-validation estimate. Training and prediction take about 3.5 minutes on
+a laptop.
+
+\section{Discussion}
+Our results show that, on this task, the choice of an evaluation suited to
+the imbalance and a representation adapted to survey answers matter far more
+than the model itself. Two of our intuitions were not confirmed: once
+categorical answers are one-hot encoded, a missing answer is already encoded
+as a row of zeros, which explains why the extra missing indicators bring
+nothing; and cleaning the special codes of numerical features did not improve
+the predictions, possibly because these codes concern few respondents.
+
+Our approach also has limitations. The model is linear in the features and
+cannot capture interactions, for instance between age and smoking. The
+hyperparameters were selected on a single split with an earlier version of
+the preprocessing and were not tuned again on the final pipeline. Natural
+next steps are to add interaction or polynomial features and to tune
+$\lambda$, $\gamma$ and the maximum number of categories jointly by
+cross-validation.
+
+\section{Summary}
+We predicted coronary heart disease from the BRFSS survey with a regularized
+logistic regression implemented in NumPy. Combining one-hot encoding of the
+survey answers with a decision threshold tuned for the F1 score, our model
+reaches an F1 score of 0.438 in cross-validation and 0.448 on the test set.
+The ablation study shows that these two steps explain almost all of the gain
+over the baseline, while our more specific treatments of missing answers and
+special codes have no measurable effect.
+
+\bibliographystyle{IEEEtran}
+\bibliography{literature}
+
+\end{document}
