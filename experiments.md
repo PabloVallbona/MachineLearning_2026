@@ -59,8 +59,8 @@ training set (it varies by a few columns between folds).
 | + special codes -> NaN (optional) | 0.4373 ± 0.0064 | 0.8730 ± 0.0082 | 0.196 | 680 |
 | + special codes -> NaN, none -> 0 (optional) | 0.4365 ± 0.0048 | 0.8702 ± 0.0051 | 0.190 | 698 |
 
-For reference, the AIcrowd score of `run.py` (row 5) is F1 0.437 and accuracy
-0.870, in line with the cross-validation estimate.
+For reference, the AIcrowd score of `run.py` (row 5) is F1 0.448 and accuracy
+0.881 (submission #335524), slightly above the cross-validation estimate.
 
 Since all rows use the same folds, the effect of each step is best read from
 its fold-by-fold difference with the previous row (rows 6 and 7 are compared

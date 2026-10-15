@@ -140,7 +140,10 @@ def cross_validate(x, y, folds, options, tune_threshold, special_codes):
             split = int(len(y_train) * (1 - VALIDATION_RATIO))
             inner_train, inner_val = indices[:split], indices[split:]
             probabilities = train(
-                x_train[inner_train], y_train[inner_train], x_train[inner_val], **options
+                x_train[inner_train],
+                y_train[inner_train],
+                x_train[inner_val],
+                **options,
             )
             threshold, _ = best_threshold(y_train[inner_val], probabilities)
 
